@@ -165,11 +165,16 @@
             <div class="settings-panel">
                 <h3>Aggiungi Nuova Materia Prima</h3>
                 <div class="form-group">
-                    <input type="text" id="newMaterial" placeholder="Nome materia prima">
+                    <input type="text" id="newMaterial" placeholder="Nome materia prima (es. plexiglas, alluminio composito)">
                     <button id="addMaterialBtn" class="btn-primary">
-                        <i class="fas fa-plus"></i> Crea Materia Prima
+                        <i class="fas fa-plus"></i> Crea e Configura Attributi
                     </button>
                 </div>
+                <p class="info-text">
+                    <i class="fas fa-info-circle"></i> 
+                    Dopo aver creato una materia prima, potrai configurare quali attributi 
+                    saranno dropdown (con opzioni predefinite) o campi testo liberi.
+                </p>
             </div>
 
 
@@ -177,8 +182,29 @@
             <div class="materials-list">
                 <h3>Materie Prime Configurate</h3>
                 <div id="materialsList">
-                    <!-- Le configurazioni verranno caricate qui -->
+                    <!-- Le configurazioni verranno caricate qui dinamicamente -->
                 </div>
+            </div>
+            
+            <!-- Info attributi fissi -->
+            <div class="settings-panel">
+                <h3>Attributi Fissi (non modificabili)</h3>
+                <ul class="fixed-attributes-info">
+                    <li><strong>ID:</strong> Generato automaticamente dal sistema</li>
+                    <li><strong>QR Code:</strong> Generato automaticamente dal sistema</li>
+                    <li><strong>Tipologia:</strong> Sempre dropdown (Gruppo/Lastra Intera/Sfrido)</li>
+                    <li><strong>Posizione:</strong> Sempre dropdown con i settori definiti</li>
+                    <li><strong>Dimensioni:</strong> Campo dinamico che cambia in base alla tipologia:
+                        <ul>
+                            <li>Gruppo/Lastra: lunghezza × larghezza in mm</li>
+                            <li>Sfrido: selezione forma (rettangolo, L, U, cerchio, triangolo, trapezio) con campi dimensionali specifici</li>
+                        </ul>
+                    </li>
+                    <li><strong>Stato:</strong> Gestito dal sistema (disponibile/in lavorazione/eliminato)</li>
+                    <li><strong>Note:</strong> Sempre campo testo libero</li>
+                    <li><strong>Data acquisto:</strong> Campo data</li>
+                    <li><strong>Numero fattura:</strong> Campo testo</li>
+                </ul>
             </div>
         </section>
 

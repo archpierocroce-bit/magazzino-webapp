@@ -1,31 +1,13 @@
 ﻿/* === DATABASE.JS - GESTIONE SUPABASE === */
 
 
-
-
-
-
-
-
 // === CONFIGURAZIONE SUPABASE ===
 const SUPABASE_URL = 'https://otduoxizayupkfmsqkzq.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im90ZHVveGl6YXl1cGtmbXNxa3pxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU2MTc4MjgsImV4cCI6MjA3MTE5MzgyOH0.-i8Le7UdpEF_xHwep0biOEUmkrCvLWq163JT-ZhmRoc';
 
 
-
-
-
-
-
-
 // Inizializza client Supabase
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-
-
-
-
-
 
 
 // === OGGETTO DATABASE PRINCIPALE ===
@@ -94,7 +76,7 @@ const DB = {
         }
     },
     
-    // === GESTIONE REFERENZE ===
+    // === GESTIONE REFERENZE (inventory_items) ===
     references: {
         // Ottieni tutte le referenze
         async getAll(filters = {}) {
@@ -200,7 +182,7 @@ const DB = {
         async getAll() {
             try {
                 const { data, error } = await supabase
-                    .from('materials')
+                    .from('material_configs')
                     .select('*')
                     .order('name');
                 
@@ -212,12 +194,24 @@ const DB = {
             }
         },
         
-        // Crea nuovo materiale
+        // Crea nuovo materiale con configurazione attributi
         async create(materialData) {
             try {
+                // Struttura per salvare configurazione attributi
+                const config = {
+                    name: materialData.name,
+                    attributes: {
+                        marca: { type: materialData.marcaType || 'text', options: materialData.marcaOptions || [] },
+                        spessore: { type: materialData.spessoreType || 'text', options: materialData.spessoreOptions || [] },
+                        colore: { type: materialData.coloreType || 'text', options: materialData.coloreOptions || [] },
+                        colore_secondario: { type: materialData.coloreSecType || 'text', options: materialData.coloreSecOptions || [] },
+                        fornitore: { type: materialData.fornitoreType || 'text', options: materialData.fornitoreOptions || [] }
+                    }
+                };
+                
                 const { data, error } = await supabase
-                    .from('materials')
-                    .insert([materialData])
+                    .from('material_configs')
+                    .insert([config])
                     .select();
                 
                 if (error) throw error;
@@ -232,7 +226,7 @@ const DB = {
         async update(id, updates) {
             try {
                 const { data, error } = await supabase
-                    .from('materials')
+                    .from('material_configs')
                     .update(updates)
                     .eq('id', id)
                     .select();
@@ -241,6 +235,22 @@ const DB = {
                 return { success: true, data: data[0] };
             } catch (error) {
                 console.error('Errore aggiornamento materiale:', error);
+                return { success: false, error: error.message };
+            }
+        },
+        
+        // Elimina configurazione materiale
+        async delete(id) {
+            try {
+                const { error } = await supabase
+                    .from('material_configs')
+                    .delete()
+                    .eq('id', id);
+                
+                if (error) throw error;
+                return { success: true };
+            } catch (error) {
+                console.error('Errore eliminazione materiale:', error);
                 return { success: false, error: error.message };
             }
         }
@@ -579,20 +589,8 @@ const DB = {
 };
 
 
-
-
-
-
-
-
 // === ESPORTA OGGETTO DATABASE ===
 window.DB = DB;
-
-
-
-
-
-
 
 
 /* === FINE DATABASE.JS === */
