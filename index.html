@@ -1,0 +1,397 @@
+﻿<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestione Magazzino Lastre</title>
+    
+    <!-- Collegamenti ai file CSS e JavaScript -->
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- Icone Font Awesome per i pulsanti -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- === SEZIONE LOGIN === -->
+    <div id="loginScreen" class="login-container">
+        <div class="login-box">
+            <h2>🔐 Accesso Sistema</h2>
+            <form id="loginForm">
+                <input type="email" id="email" placeholder="Email" required>
+                <input type="password" id="password" placeholder="Password" required>
+                <button type="submit">Accedi</button>
+            </form>
+            <div id="loginError" class="error-msg"></div>
+        </div>
+    </div>
+
+
+    <!-- === CONTAINER PRINCIPALE (nascosto fino al login) === -->
+    <div id="mainApp" class="main-container" style="display:none;">
+        
+        <!-- === HEADER CON INFO UTENTE === -->
+        <header class="app-header">
+            <h1>📦 Gestione Magazzino Lastre</h1>
+            <div class="user-info">
+                <span id="userName"></span>
+                <span id="userRole" class="role-badge"></span>
+                <button id="logoutBtn" class="btn-logout">
+                    <i class="fas fa-sign-out-alt"></i> Esci
+                </button>
+            </div>
+        </header>
+
+
+        <!-- === MENU DI NAVIGAZIONE === -->
+        <nav class="main-nav">
+            <button class="nav-btn active" data-section="dashboard">
+                <i class="fas fa-home"></i> Dashboard
+            </button>
+            <button class="nav-btn" data-section="gestione">
+                <i class="fas fa-boxes"></i> Gestione Referenze
+            </button>
+            <button class="nav-btn" data-section="ricerca" style="display:none;">
+                <i class="fas fa-search"></i> Ricerca Avanzata
+            </button>
+            <button class="nav-btn admin-only" data-section="impostazioni">
+                <i class="fas fa-cog"></i> Impostazioni
+            </button>
+            <button class="nav-btn admin-only" data-section="settori">
+                <i class="fas fa-warehouse"></i> Settori
+            </button>
+            <button class="nav-btn admin-only" data-section="cestino">
+                <i class="fas fa-trash"></i> Cestino
+            </button>
+        </nav>
+
+
+        <!-- === SEZIONE DASHBOARD === -->
+        <section id="dashboard" class="content-section active">
+            <h2>Dashboard</h2>
+            
+            <!-- Statistiche rapide -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <i class="fas fa-layer-group"></i>
+                    <h3>Totale Referenze</h3>
+                    <p id="totalRefs">0</p>
+                </div>
+                <div class="stat-card">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <h3>In Esaurimento</h3>
+                    <p id="lowStock">0</p>
+                </div>
+                <div class="stat-card">
+                    <i class="fas fa-tools"></i>
+                    <h3>In Lavorazione</h3>
+                    <p id="inWork">0</p>
+                </div>
+                <div class="stat-card">
+                    <i class="fas fa-cut"></i>
+                    <h3>Sfridi Disponibili</h3>
+                    <p id="scraps">0</p>
+                </div>
+            </div>
+
+
+            <!-- Avvisi scorte basse -->
+            <div class="alerts-section">
+                <h3>⚠️ Avvisi Scorte</h3>
+                <div id="stockAlerts" class="alerts-list">
+                    <!-- Gli avvisi verranno caricati qui -->
+                </div>
+            </div>
+        </section>
+
+
+        <!-- === SEZIONE GESTIONE REFERENZE === -->
+        <section id="gestione" class="content-section">
+            <h2>Gestione Referenze</h2>
+            
+            <!-- Barra filtri -->
+            <div class="filters-bar">
+                <select id="filterMaterial" class="filter-select">
+                    <option value="">Tutte le materie</option>
+                </select>
+                <select id="filterType" class="filter-select">
+                    <option value="">Tutte le tipologie</option>
+                    <option value="gruppo">Gruppo</option>
+                    <option value="lastra">Lastra Intera</option>
+                    <option value="sfrido">Sfrido</option>
+                </select>
+                <input type="text" id="filterSearch" placeholder="Cerca..." class="filter-search">
+                <button id="clearFilters" class="btn-secondary">
+                    <i class="fas fa-times"></i> Pulisci Filtri
+                </button>
+            </div>
+
+
+            <!-- Tabella referenze -->
+            <div class="table-container">
+                <table id="referencesTable">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Tipologia</th>
+                            <th>Marca</th>
+                            <th>Spessore</th>
+                            <th>Colore</th>
+                            <th>Dimensioni</th>
+                            <th>Qtà</th>
+                            <th>Posizione</th>
+                            <th>Stato</th>
+                            <th>Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody id="referencesBody">
+                        <!-- Le referenze verranno caricate qui -->
+                    </tbody>
+                </table>
+            </div>
+
+
+            <!-- Pulsante aggiungi referenza (fisso in basso a destra) -->
+            <button id="addRefBtn" class="fab-button">
+                <i class="fas fa-plus"></i>
+            </button>
+        </section>
+
+
+        <!-- === SEZIONE IMPOSTAZIONI === -->
+        <section id="impostazioni" class="content-section">
+            <h2>Impostazioni Materie Prime</h2>
+            
+            <!-- Form per nuova materia prima -->
+            <div class="settings-panel">
+                <h3>Aggiungi Nuova Materia Prima</h3>
+                <div class="form-group">
+                    <input type="text" id="newMaterial" placeholder="Nome materia prima">
+                    <button id="addMaterialBtn" class="btn-primary">
+                        <i class="fas fa-plus"></i> Crea Materia Prima
+                    </button>
+                </div>
+            </div>
+
+
+            <!-- Lista materie prime configurate -->
+            <div class="materials-list">
+                <h3>Materie Prime Configurate</h3>
+                <div id="materialsList">
+                    <!-- Le configurazioni verranno caricate qui -->
+                </div>
+            </div>
+        </section>
+
+
+        <!-- === SEZIONE SETTORI STOCCAGGIO === -->
+        <section id="settori" class="content-section">
+            <h2>Settori di Stoccaggio</h2>
+            
+            <!-- Form aggiungi settore -->
+            <div class="sector-panel">
+                <h3>Aggiungi Nuovo Settore</h3>
+                <div class="form-group">
+                    <input type="text" id="newSector" placeholder="Nome settore (es. A1, B2, Scaffale 1)">
+                    <button id="addSectorBtn" class="btn-primary">
+                        <i class="fas fa-plus"></i> Aggiungi Settore
+                    </button>
+                </div>
+            </div>
+
+
+            <!-- Lista settori -->
+            <div class="sectors-grid" id="sectorsList">
+                <!-- I settori verranno caricati qui -->
+            </div>
+        </section>
+
+
+        <!-- === SEZIONE CESTINO === -->
+        <section id="cestino" class="content-section">
+            <h2>Cestino</h2>
+            
+            <!-- Controlli cestino -->
+            <div class="trash-controls">
+                <div class="retention-control">
+                    <label>Permanenza elementi:</label>
+                    <input type="range" id="retentionDays" min="30" max="120" step="30" value="60">
+                    <span id="retentionValue">60 giorni</span>
+                </div>
+                <button id="emptyTrashBtn" class="btn-danger">
+                    <i class="fas fa-trash-alt"></i> Svuota Cestino
+                </button>
+            </div>
+
+
+            <!-- Lista elementi eliminati -->
+            <div class="trash-list" id="trashList">
+                <!-- Gli elementi eliminati verranno caricati qui -->
+            </div>
+        </section>
+    </div>
+
+
+    <!-- === POPUP AGGIUNGI REFERENZA === -->
+    <div id="addRefModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal">&times;</span>
+            <h2>Nuova Referenza</h2>
+            
+            <!-- Scelta tipo inserimento -->
+            <div class="input-choice">
+                <button id="singleRefBtn" class="choice-btn">
+                    <i class="fas fa-edit"></i>
+                    <span>Singola Referenza</span>
+                </button>
+                <button id="importRefBtn" class="choice-btn">
+                    <i class="fas fa-file-import"></i>
+                    <span>Importa CSV/Excel</span>
+                </button>
+            </div>
+
+
+            <!-- Form singola referenza -->
+            <form id="singleRefForm" style="display:none;">
+                <h3>Seleziona Materia Prima</h3>
+                <div id="materialGrid" class="material-grid">
+                    <!-- Le materie prime verranno caricate qui -->
+                </div>
+                
+                <div id="refFormFields" style="display:none;">
+                    <!-- I campi del form verranno generati dinamicamente -->
+                </div>
+                
+                <button type="submit" class="btn-primary">Salva Referenza</button>
+            </form>
+
+
+            <!-- Form importa file -->
+            <form id="importForm" style="display:none;">
+                <h3>Importa da File</h3>
+                <div class="file-upload-area">
+                    <i class="fas fa-cloud-upload-alt"></i>
+                    <p>Trascina qui il file o clicca per selezionare</p>
+                    <input type="file" id="fileInput" accept=".csv,.xlsx,.xls">
+                </div>
+                <div id="importPreview"></div>
+                <button type="submit" class="btn-primary">Importa Dati</button>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- === MODAL DETTAGLI/MODIFICA REFERENZA === -->
+    <div id="editRefModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal">&times;</span>
+            <h2>Modifica Referenza</h2>
+            
+            <form id="editRefForm">
+                <div id="editFormFields">
+                    <!-- I campi verranno popolati dinamicamente -->
+                </div>
+                
+                <div class="form-actions">
+                    <button type="submit" class="btn-primary">
+                        <i class="fas fa-save"></i> Salva Modifiche
+                    </button>
+                    <button type="button" id="deleteRefBtn" class="btn-danger">
+                        <i class="fas fa-trash"></i> Elimina
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- === MODAL IMPIEGA LASTRA === -->
+    <div id="employModal" class="modal">
+        <div class="modal-content modal-small">
+            <span class="close-modal">&times;</span>
+            <h2>Impiega Lastra</h2>
+            
+            <p>La lastra è stata marcata come "In Lavorazione".</p>
+            <p>Cosa vuoi fare con il materiale utilizzato?</p>
+            
+            <div class="employ-actions">
+                <button id="createScrapBtn" class="btn-primary">
+                    <i class="fas fa-cut"></i> Crea Sfrido
+                </button>
+                <button id="deleteSheetBtn" class="btn-danger">
+                    <i class="fas fa-times"></i> Elimina Lastra
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- === MODAL CREA SFRIDO === -->
+    <div id="scrapModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal">&times;</span>
+            <h2>Crea Sfrido</h2>
+            
+            <form id="scrapForm">
+                <div class="form-group">
+                    <label>Forma dello sfrido:</label>
+                    <select id="scrapShape">
+                        <option value="rettangolo">Rettangolo</option>
+                        <option value="L">Forma a L</option>
+                        <option value="U">Forma a U</option>
+                        <option value="cerchio">Cerchio</option>
+                        <option value="triangolo">Triangolo Rettangolo</option>
+                        <option value="trapezio">Trapezio</option>
+                    </select>
+                </div>
+                
+                <!-- Preview forma -->
+                <div id="shapePreview" class="shape-preview">
+                    <!-- L'anteprima della forma verrà mostrata qui -->
+                </div>
+                
+                <!-- Campi dimensioni (variano in base alla forma) -->
+                <div id="shapeDimensions">
+                    <!-- I campi dimensioni verranno generati dinamicamente -->
+                </div>
+                
+                <button type="submit" class="btn-primary">Crea Sfrido</button>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- === MODAL VISUALIZZA NOTE === -->
+    <div id="notesModal" class="modal">
+        <div class="modal-content modal-small">
+            <span class="close-modal">&times;</span>
+            <h2>Note Referenza</h2>
+            <div id="notesContent" class="notes-content">
+                <!-- Le note verranno mostrate qui -->
+            </div>
+        </div>
+    </div>
+
+
+    <!-- === MODAL CONFERMA === -->
+    <div id="confirmModal" class="modal">
+        <div class="modal-content modal-small">
+            <h2 id="confirmTitle">Conferma</h2>
+            <p id="confirmMessage"></p>
+            <div class="confirm-actions">
+                <button id="confirmYes" class="btn-primary">Sì</button>
+                <button id="confirmNo" class="btn-secondary">No</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- === NOTIFICHE TOAST === -->
+    <div id="toastContainer" class="toast-container"></div>
+
+
+    <!-- Collegamenti JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="database.js"></script>
+    <script src="interface.js"></script>
+</body>
+</html>
