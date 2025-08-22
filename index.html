@@ -190,8 +190,14 @@
             <div class="settings-panel">
                 <h3>Attributi Fissi (non modificabili)</h3>
                 <ul class="fixed-attributes-info">
-                    <li><strong>ID:</strong> Generato automaticamente dal sistema</li>
-                    <li><strong>QR Code:</strong> Generato automaticamente dal sistema</li>
+                    <li><strong>ID:</strong> Generato automaticamente nel formato [ABBR]-[0001]
+                        <ul>
+                            <li>L'abbreviazione è definita nella configurazione del materiale (max 4 caratteri)</li>
+                            <li>Il numero progressivo (0001-9999) è assegnato automaticamente</li>
+                            <li>Esempio: PLX-0100 per la centesima lastra di plexiglas</li>
+                        </ul>
+                    </li>
+                    <li><strong>QR Code:</strong> Generato automaticamente dal sistema basato sull'ID</li>
                     <li><strong>Tipologia:</strong> Sempre dropdown (Gruppo/Lastra Intera/Sfrido)</li>
                     <li><strong>Posizione:</strong> Sempre dropdown con i settori definiti</li>
                     <li><strong>Dimensioni:</strong> Campo dinamico che cambia in base alla tipologia:

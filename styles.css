@@ -897,6 +897,21 @@ tbody tr:hover {
 .config-header h3 {
     color: var(--primary);
     margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+
+/* Badge abbreviazione */
+.abbr-badge {
+    background: var(--primary);
+    color: var(--white);
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: normal;
+    font-family: monospace;
 }
 
 
@@ -981,6 +996,15 @@ tbody tr:hover {
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+
+/* Campo abbreviazione nel form */
+.form-group small {
+    display: block;
+    margin-top: 5px;
+    color: #6b7280;
+    font-size: 12px;
 }
 
 

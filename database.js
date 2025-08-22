@@ -110,8 +110,8 @@ const DB = {
         // Crea nuova referenza
         async create(refData) {
             try {
-                // Genera ID univoco
-                refData.id = this.generateId();
+                // Genera ID con nuovo formato [abbreviazione]-[numero]
+                refData.id = await this.generateId(refData.material);
                 refData.created_at = new Date().toISOString();
                 refData.status = 'disponibile';
                 
@@ -165,11 +165,59 @@ const DB = {
             }
         },
         
-        // Genera ID univoco per referenza
-        generateId() {
-            const timestamp = Date.now().toString(36);
-            const random = Math.random().toString(36).substr(2, 5);
-            return `REF-${timestamp}-${random}`.toUpperCase();
+        // Genera ID univoco per referenza con formato [ABBR]-[0001]
+        async generateId(materialName) {
+            try {
+                // Recupera configurazione materiale per ottenere abbreviazione
+                const { data: configs } = await supabase
+                    .from('material_configs')
+                    .select('abbreviation')
+                    .eq('name', materialName)
+                    .single();
+                
+                const abbr = configs?.abbreviation || materialName.substring(0, 3).toUpperCase();
+                
+                // Trova il numero progressivo più alto per questo materiale
+                const { data: refs } = await supabase
+                    .from('inventory_items')
+                    .select('id')
+                    .like('id', `${abbr}-%`)
+                    .order('id', { ascending: false })
+                    .limit(1);
+                
+                let nextNum = 1;
+                if (refs && refs.length > 0) {
+                    const lastId = refs[0].id;
+                    const lastNum = parseInt(lastId.split('-')[1]);
+                    nextNum = isNaN(lastNum) ? 1 : lastNum + 1;
+                }
+                
+                // Formatta con zeri iniziali (0001, 0002, etc.)
+                const numStr = nextNum.toString().padStart(4, '0');
+                
+                return `${abbr}-${numStr}`;
+            } catch (error) {
+                console.error('Errore generazione ID:', error);
+                // Fallback al vecchio sistema
+                const timestamp = Date.now().toString(36);
+                return `REF-${timestamp}`.toUpperCase();
+            }
+        },
+        
+        // Aggiorna referenze quando il materiale viene modificato
+        async updateByMaterial(oldName, newName) {
+            try {
+                const { error } = await supabase
+                    .from('inventory_items')
+                    .update({ material: newName, updated_at: new Date().toISOString() })
+                    .eq('material', oldName);
+                
+                if (error) throw error;
+                return { success: true };
+            } catch (error) {
+                console.error('Errore aggiornamento referenze per materiale:', error);
+                return { success: false, error: error.message };
+            }
         }
     },
     

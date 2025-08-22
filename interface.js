@@ -1136,7 +1136,7 @@ function displayMaterialConfigs(configs) {
         configCard.className = 'material-config-card';
         configCard.innerHTML = `
             <div class="config-header">
-                <h3>${config.name}</h3>
+                <h3>${config.name} <span class="abbr-badge">${config.abbreviation || 'N/A'}</span></h3>
                 <div class="config-actions">
                     <button onclick="editMaterialConfig(${config.id})" class="btn-secondary">
                         <i class="fas fa-edit"></i> Modifica
