@@ -164,9 +164,12 @@
             <!-- Form per nuova materia prima -->
             <div class="settings-panel">
                 <h3>Aggiungi Nuova Materia Prima</h3>
-                <div class="form-group">
-                    <input type="text" id="newMaterial" placeholder="Nome materia prima (es. plexiglas, alluminio composito)">
-                    <button id="addMaterialBtn" class="btn-primary">
+                <div class="form-group" style="display: flex; gap: 10px; align-items: flex-end;">
+                    <div style="flex: 1;">
+                        <label>Nome materia prima</label>
+                        <input type="text" id="newMaterial" placeholder="es. plexiglas, alluminio composito">
+                    </div>
+                    <button id="addMaterialBtn" class="btn-primary" style="height: fit-content;">
                         <i class="fas fa-plus"></i> Crea e Configura Attributi
                     </button>
                 </div>

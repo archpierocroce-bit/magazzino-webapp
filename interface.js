@@ -12,13 +12,33 @@ let sectors = [];
 
 // === INIZIALIZZAZIONE APP ===
 document.addEventListener('DOMContentLoaded', async () => {
+    console.log('App inizializzata, verifico connessione...');
+    
+    // Verifica che Supabase sia caricato
+    if (typeof supabase === 'undefined') {
+        console.error('Supabase non caricato! Verifica connessione internet.');
+        document.getElementById('loginError').textContent = 'Errore: Database non disponibile';
+        return;
+    }
+    
+    // Verifica che DB sia definito
+    if (typeof DB === 'undefined') {
+        console.error('Database.js non caricato correttamente!');
+        document.getElementById('loginError').textContent = 'Errore: Sistema non inizializzato';
+        return;
+    }
+    
     // Verifica se utente già loggato
-    const session = await DB.auth.checkSession();
-    if (session) {
-        const user = DB.auth.getCurrentUser();
-        if (user) {
-            await initApp(user);
+    try {
+        const session = await DB.auth.checkSession();
+        if (session) {
+            const user = DB.auth.getCurrentUser();
+            if (user) {
+                await initApp(user);
+            }
         }
+    } catch (error) {
+        console.error('Errore verifica sessione:', error);
     }
     
     // Setup form login
@@ -29,6 +49,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 // === SISTEMA LOGIN ===
 function setupLoginForm() {
     const form = document.getElementById('loginForm');
+    if (!form) {
+        console.error('Form login non trovato');
+        return;
+    }
+    
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         
@@ -136,6 +161,20 @@ async function loadInitialData() {
     const secResult = await DB.sectors.getAll();
     if (secResult.success) {
         sectors = secResult.data;
+        
+        // Se non ci sono settori, creane alcuni di default
+        if (sectors.length === 0) {
+            console.log('Creo settori di default...');
+            const defaultSectors = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+            for (const sectorName of defaultSectors) {
+                await DB.sectors.create(sectorName);
+            }
+            // Ricarica settori
+            const newSecResult = await DB.sectors.getAll();
+            if (newSecResult.success) {
+                sectors = newSecResult.data;
+            }
+        }
     }
     
     // Carica referenze
@@ -340,19 +379,29 @@ function loadMaterialGrid() {
     const grid = document.getElementById('materialGrid');
     grid.innerHTML = '';
     
-    // Mostra materiali disponibili
-    const defaultMaterials = [
-        'plexiglas', 'alluminio composito', 'PVC', 
-        'lamiera zincata', 'lamiera decapata', 'inox aisi 304', 
-        'alluminio grezzo'
-    ];
-    
-    defaultMaterials.forEach(mat => {
-        const card = document.createElement('div');
-        card.className = 'material-card';
-        card.textContent = mat;
-        card.onclick = () => selectMaterial(mat, card);
-        grid.appendChild(card);
+    // Recupera materiali configurati dal database
+    DB.materials.getAll().then(result => {
+        let materialsToShow = [];
+        
+        if (result.success && result.data.length > 0) {
+            // Usa materiali configurati
+            materialsToShow = result.data.map(m => m.name);
+        } else {
+            // Usa materiali di default
+            materialsToShow = [
+                'plexiglas', 'alluminio composito', 'PVC', 
+                'lamiera zincata', 'lamiera decapata', 'inox aisi 304', 
+                'alluminio grezzo'
+            ];
+        }
+        
+        materialsToShow.forEach(mat => {
+            const card = document.createElement('div');
+            card.className = 'material-card';
+            card.textContent = typeof mat === 'string' ? mat : mat.name;
+            card.onclick = async () => await selectMaterial(typeof mat === 'string' ? mat : mat.name, card);
+            grid.appendChild(card);
+        });
     });
 }
 
@@ -1005,6 +1054,8 @@ function getShapeDimensions(shape) {
 // === GESTIONE SETTORI ===
 function loadSectors() {
     const container = document.getElementById('sectorsList');
+    if (!container) return;
+    
     container.innerHTML = '';
     
     sectors.forEach(sector => {
@@ -1018,17 +1069,23 @@ function loadSectors() {
     });
     
     // Setup aggiungi settore
-    document.getElementById('addSectorBtn').onclick = addSector;
+    const addBtn = document.getElementById('addSectorBtn');
+    if (addBtn) {
+        addBtn.onclick = addSector;
+    }
 }
 
 
 async function addSector() {
-    const name = document.getElementById('newSector').value.trim();
+    const input = document.getElementById('newSector');
+    if (!input) return;
+    
+    const name = input.value.trim();
     if (!name) return;
     
     const result = await DB.sectors.create(name);
     if (result.success) {
-        document.getElementById('newSector').value = '';
+        input.value = '';
         sectors.push(result.data);
         loadSectors();
         showToast('Settore aggiunto', 'success');
@@ -1203,7 +1260,7 @@ function showMaterialConfigForm(materialName, existingConfig = null) {
     modal.innerHTML = `
         <div class="modal-content">
             <span class="close-modal" onclick="this.parentElement.parentElement.remove()">×</span>
-            <h2>Configura attributi per: ${materialName}</h2>
+            <h2>${existingConfig ? 'Modifica' : 'Configura'} attributi per: ${materialName}</h2>
             
             <form id="materialConfigForm">
                 <p class="info-text">
@@ -1211,22 +1268,40 @@ function showMaterialConfigForm(materialName, existingConfig = null) {
                     o un campo testo libero.
                 </p>
                 
+                <!-- Nome Materiale (modificabile solo in edit) -->
+                <div class="form-group">
+                    <label>Nome Materia Prima*</label>
+                    <input type="text" id="configMaterialName" value="${materialName}" 
+                           ${existingConfig ? '' : 'readonly'} required>
+                </div>
+                
+                <!-- Abbreviazione per ID -->
+                <div class="form-group">
+                    <label>Abbreviazione per ID* (max 4 caratteri)</label>
+                    <input type="text" id="configAbbreviation" maxlength="4" 
+                           value="${existingConfig?.abbreviation || materialName.substring(0, 3).toUpperCase()}" 
+                           required style="text-transform: uppercase;">
+                    <small>Usata per generare ID: [ABBR]-[0001]</small>
+                </div>
+                
                 <!-- Marca -->
                 <div class="attribute-config">
                     <h4>Marca</h4>
                     <div class="type-selector">
                         <label>
-                            <input type="radio" name="marcaType" value="text" checked>
+                            <input type="radio" name="marcaType" value="text" 
+                                   ${!existingConfig || existingConfig.attributes?.marca?.type === 'text' ? 'checked' : ''}>
                             Campo testo
                         </label>
                         <label>
-                            <input type="radio" name="marcaType" value="dropdown">
+                            <input type="radio" name="marcaType" value="dropdown"
+                                   ${existingConfig?.attributes?.marca?.type === 'dropdown' ? 'checked' : ''}>
                             Dropdown
                         </label>
                     </div>
-                    <div class="dropdown-options" style="display:none;" data-attr="marca">
+                    <div class="dropdown-options" style="display:${existingConfig?.attributes?.marca?.type === 'dropdown' ? 'block' : 'none'};" data-attr="marca">
                         <label>Opzioni (una per riga):</label>
-                        <textarea name="marcaOptions" rows="3"></textarea>
+                        <textarea name="marcaOptions" rows="3">${existingConfig?.attributes?.marca?.options?.join('\n') || ''}</textarea>
                     </div>
                 </div>
                 
@@ -1235,17 +1310,19 @@ function showMaterialConfigForm(materialName, existingConfig = null) {
                     <h4>Spessore (mm)</h4>
                     <div class="type-selector">
                         <label>
-                            <input type="radio" name="spessoreType" value="text">
+                            <input type="radio" name="spessoreType" value="text"
+                                   ${existingConfig?.attributes?.spessore?.type === 'text' ? 'checked' : ''}>
                             Campo testo
                         </label>
                         <label>
-                            <input type="radio" name="spessoreType" value="dropdown" checked>
+                            <input type="radio" name="spessoreType" value="dropdown" 
+                                   ${!existingConfig || existingConfig.attributes?.spessore?.type === 'dropdown' ? 'checked' : ''}>
                             Dropdown
                         </label>
                     </div>
-                    <div class="dropdown-options" data-attr="spessore">
+                    <div class="dropdown-options" style="display:${!existingConfig || existingConfig.attributes?.spessore?.type === 'dropdown' ? 'block' : 'none'};" data-attr="spessore">
                         <label>Opzioni (una per riga):</label>
-                        <textarea name="spessoreOptions" rows="3">3\n5\n10\n15\n20</textarea>
+                        <textarea name="spessoreOptions" rows="3">${existingConfig?.attributes?.spessore?.options?.join('\n') || '3\n5\n10\n15\n20'}</textarea>
                     </div>
                 </div>
                 
@@ -1254,17 +1331,19 @@ function showMaterialConfigForm(materialName, existingConfig = null) {
                     <h4>Colore</h4>
                     <div class="type-selector">
                         <label>
-                            <input type="radio" name="coloreType" value="text">
+                            <input type="radio" name="coloreType" value="text"
+                                   ${existingConfig?.attributes?.colore?.type === 'text' ? 'checked' : ''}>
                             Campo testo
                         </label>
                         <label>
-                            <input type="radio" name="coloreType" value="dropdown" checked>
+                            <input type="radio" name="coloreType" value="dropdown" 
+                                   ${!existingConfig || existingConfig.attributes?.colore?.type === 'dropdown' ? 'checked' : ''}>
                             Dropdown
                         </label>
                     </div>
-                    <div class="dropdown-options" data-attr="colore">
+                    <div class="dropdown-options" style="display:${!existingConfig || existingConfig.attributes?.colore?.type === 'dropdown' ? 'block' : 'none'};" data-attr="colore">
                         <label>Opzioni (una per riga):</label>
-                        <textarea name="coloreOptions" rows="3">trasparente\nopale\nbianco\nnero</textarea>
+                        <textarea name="coloreOptions" rows="3">${existingConfig?.attributes?.colore?.options?.join('\n') || 'trasparente\nopale\nbianco\nnero'}</textarea>
                     </div>
                 </div>
                 
@@ -1273,17 +1352,19 @@ function showMaterialConfigForm(materialName, existingConfig = null) {
                     <h4>Colore Secondario</h4>
                     <div class="type-selector">
                         <label>
-                            <input type="radio" name="coloreSecType" value="text" checked>
+                            <input type="radio" name="coloreSecType" value="text" 
+                                   ${!existingConfig || existingConfig.attributes?.colore_secondario?.type === 'text' ? 'checked' : ''}>
                             Campo testo
                         </label>
                         <label>
-                            <input type="radio" name="coloreSecType" value="dropdown">
+                            <input type="radio" name="coloreSecType" value="dropdown"
+                                   ${existingConfig?.attributes?.colore_secondario?.type === 'dropdown' ? 'checked' : ''}>
                             Dropdown
                         </label>
                     </div>
-                    <div class="dropdown-options" style="display:none;" data-attr="coloreSec">
+                    <div class="dropdown-options" style="display:${existingConfig?.attributes?.colore_secondario?.type === 'dropdown' ? 'block' : 'none'};" data-attr="coloreSec">
                         <label>Opzioni (una per riga):</label>
-                        <textarea name="coloreSecOptions" rows="3"></textarea>
+                        <textarea name="coloreSecOptions" rows="3">${existingConfig?.attributes?.colore_secondario?.options?.join('\n') || ''}</textarea>
                     </div>
                 </div>
                 
@@ -1292,23 +1373,25 @@ function showMaterialConfigForm(materialName, existingConfig = null) {
                     <h4>Fornitore</h4>
                     <div class="type-selector">
                         <label>
-                            <input type="radio" name="fornitoreType" value="text">
+                            <input type="radio" name="fornitoreType" value="text"
+                                   ${existingConfig?.attributes?.fornitore?.type === 'text' ? 'checked' : ''}>
                             Campo testo
                         </label>
                         <label>
-                            <input type="radio" name="fornitoreType" value="dropdown" checked>
+                            <input type="radio" name="fornitoreType" value="dropdown" 
+                                   ${!existingConfig || existingConfig.attributes?.fornitore?.type === 'dropdown' ? 'checked' : ''}>
                             Dropdown
                         </label>
                     </div>
-                    <div class="dropdown-options" data-attr="fornitore">
+                    <div class="dropdown-options" style="display:${!existingConfig || existingConfig.attributes?.fornitore?.type === 'dropdown' ? 'block' : 'none'};" data-attr="fornitore">
                         <label>Opzioni (una per riga):</label>
-                        <textarea name="fornitoreOptions" rows="3"></textarea>
+                        <textarea name="fornitoreOptions" rows="3">${existingConfig?.attributes?.fornitore?.options?.join('\n') || ''}</textarea>
                     </div>
                 </div>
                 
                 <div class="form-actions">
                     <button type="submit" class="btn-primary">
-                        <i class="fas fa-save"></i> Salva Configurazione
+                        <i class="fas fa-save"></i> ${existingConfig ? 'Aggiorna' : 'Salva'} Configurazione
                     </button>
                     <button type="button" onclick="this.closest('.modal').remove()" class="btn-secondary">
                         Annulla
@@ -1337,7 +1420,8 @@ function showMaterialConfigForm(materialName, existingConfig = null) {
         
         const formData = new FormData(e.target);
         const config = {
-            name: materialName,
+            name: document.getElementById('configMaterialName').value,
+            abbreviation: document.getElementById('configAbbreviation').value.toUpperCase(),
             marcaType: formData.get('marcaType'),
             marcaOptions: formData.get('marcaOptions')?.split('\n').filter(o => o.trim()) || [],
             spessoreType: formData.get('spessoreType'),
@@ -1350,12 +1434,37 @@ function showMaterialConfigForm(materialName, existingConfig = null) {
             fornitoreOptions: formData.get('fornitoreOptions')?.split('\n').filter(o => o.trim()) || []
         };
         
-        const result = await DB.materials.create(config);
+        let result;
+        if (existingConfig) {
+            // Modifica esistente
+            const updateData = {
+                name: config.name,
+                abbreviation: config.abbreviation,
+                attributes: {
+                    marca: { type: config.marcaType, options: config.marcaOptions },
+                    spessore: { type: config.spessoreType, options: config.spessoreOptions },
+                    colore: { type: config.coloreType, options: config.coloreOptions },
+                    colore_secondario: { type: config.coloreSecType, options: config.coloreSecOptions },
+                    fornitore: { type: config.fornitoreType, options: config.fornitoreOptions }
+                }
+            };
+            result = await DB.materials.update(existingConfig.id, updateData);
+        } else {
+            // Nuova creazione
+            result = await DB.materials.create(config);
+        }
+        
         if (result.success) {
-            showToast(`Materia prima "${materialName}" configurata con successo!`, 'success');
+            showToast(`Materia prima "${config.name}" ${existingConfig ? 'aggiornata' : 'configurata'} con successo!`, 'success');
             modal.remove();
-            document.getElementById('newMaterial').value = '';
+            if (!existingConfig) {
+                document.getElementById('newMaterial').value = '';
+            }
             loadMaterialsSettings(); // Ricarica lista
+            // Ricarica anche le referenze se sono visualizzate
+            if (currentSection === 'gestione') {
+                loadReferences();
+            }
         } else {
             showToast('Errore: ' + result.error, 'error');
         }
@@ -1363,9 +1472,16 @@ function showMaterialConfigForm(materialName, existingConfig = null) {
 }
 
 
-window.editMaterialConfig = function(id) {
-    // TODO: Implementare modifica configurazione
-    showToast('Funzione in sviluppo', 'warning');
+window.editMaterialConfig = async function(id) {
+    // Recupera configurazione esistente
+    const result = await DB.materials.getById(id);
+    
+    if (result.success) {
+        // Apri form con dati esistenti
+        showMaterialConfigForm(result.data.name, result.data);
+    } else {
+        showToast('Errore nel recupero della configurazione', 'error');
+    }
 };
 
 
@@ -1426,6 +1542,246 @@ function getStatusBadge(status) {
             return status || '-';
     }
 }
+
+
+// === FUNZIONI GLOBALI (accessibili da HTML onclick) ===
+
+
+// Modifica referenza
+window.editReference = async function(refId) {
+    const ref = references.find(r => r.id === refId);
+    if (!ref) return;
+    
+    const modal = document.getElementById('editRefModal');
+    modal.classList.add('active');
+    
+    // Popola form con dati esistenti
+    const fields = document.getElementById('editFormFields');
+    fields.innerHTML = `
+        <input type="hidden" id="editId" value="${ref.id}">
+        <div class="form-group">
+            <label>Materiale</label>
+            <input type="text" id="editMaterial" value="${ref.material}" readonly>
+        </div>
+        <div class="form-group">
+            <label>Tipologia</label>
+            <select id="editType">
+                <option value="gruppo" ${ref.type === 'gruppo' ? 'selected' : ''}>Gruppo</option>
+                <option value="lastra" ${ref.type === 'lastra' ? 'selected' : ''}>Lastra Intera</option>
+                <option value="sfrido" ${ref.type === 'sfrido' ? 'selected' : ''}>Sfrido</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Marca</label>
+            <input type="text" id="editBrand" value="${ref.brand || ''}">
+        </div>
+        <div class="form-group">
+            <label>Spessore (mm)</label>
+            <input type="number" id="editThickness" value="${ref.thickness || ''}">
+        </div>
+        <div class="form-group">
+            <label>Colore</label>
+            <input type="text" id="editColor" value="${ref.color || ''}">
+        </div>
+        <div class="form-group">
+            <label>Dimensioni</label>
+            <input type="text" id="editDimensions" value="${ref.dimensions || ''}">
+        </div>
+        <div class="form-group">
+            <label>Quantità</label>
+            <input type="number" id="editQuantity" value="${ref.quantity || 1}">
+        </div>
+        <div class="form-group">
+            <label>Posizione</label>
+            <select id="editPosition">
+                ${sectors.map(s => `
+                    <option value="${s.name}" ${ref.position === s.name ? 'selected' : ''}>
+                        ${s.name}
+                    </option>
+                `).join('')}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Note</label>
+            <textarea id="editNotes">${ref.notes || ''}</textarea>
+        </div>
+    `;
+    
+    // Setup submit
+    document.getElementById('editRefForm').onsubmit = (e) => {
+        e.preventDefault();
+        updateReference();
+    };
+    
+    // Setup elimina
+    document.getElementById('deleteRefBtn').onclick = () => deleteReference(refId);
+    
+    setupModalClose(modal);
+};
+
+
+// Impiega referenza
+window.employReference = function(refId) {
+    const ref = references.find(r => r.id === refId);
+    if (!ref || ref.quantity < 1) {
+        showToast('Quantità insufficiente', 'error');
+        return;
+    }
+    
+    const modal = document.getElementById('employModal');
+    modal.classList.add('active');
+    
+    // Crea sfrido
+    document.getElementById('createScrapBtn').onclick = () => {
+        closeModal('employModal');
+        openScrapModal(refId);
+    };
+    
+    // Elimina lastra
+    document.getElementById('deleteSheetBtn').onclick = async () => {
+        await DB.references.update(refId, { 
+            quantity: ref.quantity - 1,
+            status: 'consumato' 
+        });
+        showToast('Lastra utilizzata', 'success');
+        closeModal('employModal');
+        loadReferences();
+    };
+    
+    setupModalClose(modal);
+};
+
+
+// Elimina settore
+window.deleteSector = async function(id) {
+    if (confirm('Eliminare questo settore?')) {
+        const result = await DB.sectors.delete(id);
+        if (result.success) {
+            sectors = sectors.filter(s => s.id !== id);
+            loadSectors();
+            showToast('Settore eliminato', 'success');
+        }
+    }
+};
+
+
+// Ripristina dal cestino
+window.restoreItem = async function(id) {
+    const result = await DB.trash.restore(id);
+    if (result.success) {
+        showToast('Elemento ripristinato', 'success');
+        loadTrash();
+    }
+};
+
+
+// Modifica configurazione materiale
+window.editMaterialConfig = async function(id) {
+    // Recupera configurazione esistente
+    const result = await DB.materials.getById(id);
+    
+    if (result.success) {
+        // Apri form con dati esistenti
+        showMaterialConfigForm(result.data.name, result.data);
+    } else {
+        showToast('Errore nel recupero della configurazione', 'error');
+    }
+};
+
+
+// Elimina configurazione materiale
+window.deleteMaterialConfig = async function(id) {
+    if (confirm('Eliminare questa configurazione? Le referenze esistenti non saranno modificate.')) {
+        const result = await DB.materials.delete(id);
+        if (result.success) {
+            showToast('Configurazione eliminata', 'success');
+            loadMaterialsSettings();
+        }
+    }
+};
+
+
+// Aggiorna campi dimensioni
+window.updateDimensionFields = function(type) {
+    const dimFields = document.getElementById('dimensionFields');
+    if (!dimFields) return;
+    
+    if (type === 'sfrido') {
+        dimFields.innerHTML = `
+            <select id="shapeSelect" onchange="updateShapeInputs(this.value)" required>
+                <option value="">Seleziona forma...</option>
+                <option value="rettangolo">Rettangolo</option>
+                <option value="L">Forma a L</option>
+                <option value="U">Forma a U</option>
+                <option value="cerchio">Cerchio</option>
+                <option value="triangolo">Triangolo Rettangolo</option>
+                <option value="trapezio">Trapezio</option>
+            </select>
+            <div id="shapeInputs" style="margin-top: 10px;"></div>
+        `;
+    } else {
+        dimFields.innerHTML = `
+            <div style="display: flex; gap: 10px;">
+                <input type="number" id="dimLength" placeholder="Lunghezza" required>
+                <span>×</span>
+                <input type="number" id="dimWidth" placeholder="Larghezza" required>
+            </div>
+        `;
+    }
+};
+
+
+// Aggiorna input forma
+window.updateShapeInputs = function(shape) {
+    const shapeInputs = document.getElementById('shapeInputs');
+    if (!shapeInputs) return;
+    
+    switch(shape) {
+        case 'rettangolo':
+            shapeInputs.innerHTML = `
+                <input type="number" placeholder="Base (mm)" id="dimBase" required>
+                <input type="number" placeholder="Altezza (mm)" id="dimHeight" required>
+            `;
+            break;
+        case 'cerchio':
+            shapeInputs.innerHTML = `
+                <input type="number" placeholder="Diametro (mm)" id="dimDiameter" required>
+            `;
+            break;
+        case 'triangolo':
+            shapeInputs.innerHTML = `
+                <input type="number" placeholder="Cateto A (mm)" id="dimCatA" required>
+                <input type="number" placeholder="Cateto B (mm)" id="dimCatB" required>
+            `;
+            break;
+        case 'L':
+            shapeInputs.innerHTML = `
+                <p style="font-size: 12px; color: #6b7280;">Inserisci le dimensioni dei 6 segmenti:</p>
+                <input type="number" placeholder="Segmento A" id="dimA" required>
+                <input type="number" placeholder="Segmento B" id="dimB" required>
+                <input type="number" placeholder="Segmento C" id="dimC" required>
+                <input type="number" placeholder="Segmento D" id="dimD" required>
+                <input type="number" placeholder="Segmento E" id="dimE" required>
+                <input type="number" placeholder="Segmento F" id="dimF" required>
+            `;
+            break;
+        case 'U':
+            shapeInputs.innerHTML = `
+                <p style="font-size: 12px; color: #6b7280;">Inserisci le dimensioni dei segmenti:</p>
+                <input type="number" placeholder="Larghezza totale" id="dimWidth" required>
+                <input type="number" placeholder="Altezza totale" id="dimHeight" required>
+                <input type="number" placeholder="Spessore bracci" id="dimThickness" required>
+            `;
+            break;
+        case 'trapezio':
+            shapeInputs.innerHTML = `
+                <input type="number" placeholder="Base maggiore (mm)" id="dimBase1" required>
+                <input type="number" placeholder="Base minore (mm)" id="dimBase2" required>
+                <input type="number" placeholder="Altezza (mm)" id="dimHeight" required>
+            `;
+            break;
+    }
+};
 
 
 /* === FINE INTERFACE.JS === */

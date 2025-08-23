@@ -6,8 +6,15 @@ const SUPABASE_URL = 'https://otduoxizayupkfmsqkzq.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im90ZHVveGl6YXl1cGtmbXNxa3pxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTU2MTc4MjgsImV4cCI6MjA3MTE5MzgyOH0.-i8Le7UdpEF_xHwep0biOEUmkrCvLWq163JT-ZhmRoc';
 
 
-// Inizializza client Supabase
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// Verifica che window.supabase sia disponibile
+if (typeof window.supabase === 'undefined') {
+    console.error('ERRORE: Supabase SDK non caricato!');
+    alert('Errore: Impossibile connettersi al database. Verifica la connessione internet.');
+} else {
+    // Inizializza client Supabase
+    var supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    console.log('Supabase inizializzato correttamente');
+}
 
 
 // === OGGETTO DATABASE PRINCIPALE ===
@@ -168,28 +175,48 @@ const DB = {
         // Genera ID univoco per referenza con formato [ABBR]-[0001]
         async generateId(materialName) {
             try {
-                // Recupera configurazione materiale per ottenere abbreviazione
-                const { data: configs } = await supabase
-                    .from('material_configs')
-                    .select('abbreviation')
-                    .eq('name', materialName)
-                    .single();
+                let abbr = 'REF'; // Default abbreviation
                 
-                const abbr = configs?.abbreviation || materialName.substring(0, 3).toUpperCase();
+                // Prova a recuperare configurazione materiale per ottenere abbreviazione
+                try {
+                    const { data: configs } = await supabase
+                        .from('material_configs')
+                        .select('abbreviation')
+                        .eq('name', materialName)
+                        .single();
+                    
+                    if (configs?.abbreviation) {
+                        abbr = configs.abbreviation;
+                    } else {
+                        // Se non trova configurazione, usa prime 3 lettere del nome
+                        abbr = materialName ? materialName.substring(0, 3).toUpperCase() : 'REF';
+                    }
+                } catch (configError) {
+                    // Se la tabella non esiste o c'è un errore, usa abbreviazione di default
+                    console.warn('Configurazione materiale non trovata, uso abbreviazione default');
+                    abbr = materialName ? materialName.substring(0, 3).toUpperCase() : 'REF';
+                }
                 
                 // Trova il numero progressivo più alto per questo materiale
-                const { data: refs } = await supabase
-                    .from('inventory_items')
-                    .select('id')
-                    .like('id', `${abbr}-%`)
-                    .order('id', { ascending: false })
-                    .limit(1);
-                
                 let nextNum = 1;
-                if (refs && refs.length > 0) {
-                    const lastId = refs[0].id;
-                    const lastNum = parseInt(lastId.split('-')[1]);
-                    nextNum = isNaN(lastNum) ? 1 : lastNum + 1;
+                try {
+                    const { data: refs } = await supabase
+                        .from('inventory_items')
+                        .select('id')
+                        .like('id', `${abbr}-%`)
+                        .order('id', { ascending: false })
+                        .limit(1);
+                    
+                    if (refs && refs.length > 0) {
+                        const lastId = refs[0].id;
+                        const parts = lastId.split('-');
+                        if (parts.length >= 2) {
+                            const lastNum = parseInt(parts[1]);
+                            nextNum = isNaN(lastNum) ? 1 : lastNum + 1;
+                        }
+                    }
+                } catch (refError) {
+                    console.warn('Errore nel recupero ultimo ID, uso progressivo 1');
                 }
                 
                 // Formatta con zeri iniziali (0001, 0002, etc.)
@@ -198,9 +225,10 @@ const DB = {
                 return `${abbr}-${numStr}`;
             } catch (error) {
                 console.error('Errore generazione ID:', error);
-                // Fallback al vecchio sistema
+                // Fallback completo al vecchio sistema
                 const timestamp = Date.now().toString(36);
-                return `REF-${timestamp}`.toUpperCase();
+                const random = Math.random().toString(36).substr(2, 3);
+                return `REF-${timestamp}-${random}`.toUpperCase();
             }
         },
         
@@ -248,6 +276,7 @@ const DB = {
                 // Struttura per salvare configurazione attributi
                 const config = {
                     name: materialData.name,
+                    abbreviation: materialData.abbreviation || materialData.name.substring(0, 3).toUpperCase(),
                     attributes: {
                         marca: { type: materialData.marcaType || 'text', options: materialData.marcaOptions || [] },
                         spessore: { type: materialData.spessoreType || 'text', options: materialData.spessoreOptions || [] },
@@ -273,6 +302,16 @@ const DB = {
         // Aggiorna configurazione materiale
         async update(id, updates) {
             try {
+                // Prima recupera il nome vecchio per aggiornare le referenze
+                const { data: oldConfig } = await supabase
+                    .from('material_configs')
+                    .select('name')
+                    .eq('id', id)
+                    .single();
+                
+                const oldName = oldConfig?.name;
+                
+                // Aggiorna la configurazione
                 const { data, error } = await supabase
                     .from('material_configs')
                     .update(updates)
@@ -280,6 +319,12 @@ const DB = {
                     .select();
                 
                 if (error) throw error;
+                
+                // Se il nome è cambiato, aggiorna tutte le referenze
+                if (oldName && updates.name && oldName !== updates.name) {
+                    await DB.references.updateByMaterial(oldName, updates.name);
+                }
+                
                 return { success: true, data: data[0] };
             } catch (error) {
                 console.error('Errore aggiornamento materiale:', error);
@@ -299,6 +344,23 @@ const DB = {
                 return { success: true };
             } catch (error) {
                 console.error('Errore eliminazione materiale:', error);
+                return { success: false, error: error.message };
+            }
+        },
+        
+        // Ottieni configurazione singolo materiale
+        async getById(id) {
+            try {
+                const { data, error } = await supabase
+                    .from('material_configs')
+                    .select('*')
+                    .eq('id', id)
+                    .single();
+                
+                if (error) throw error;
+                return { success: true, data: data };
+            } catch (error) {
+                console.error('Errore recupero materiale:', error);
                 return { success: false, error: error.message };
             }
         }
@@ -546,10 +608,24 @@ const DB = {
                 
                 if (!sheet) throw new Error('Lastra non trovata');
                 
+    // === GESTIONE SFRIDI ===
+    scraps: {
+        // Crea sfrido da lastra
+        async createFromSheet(sheetId, scrapData) {
+            try {
+                // Recupera dati lastra originale
+                const { data: sheet } = await supabase
+                    .from('inventory_items')
+                    .select('*')
+                    .eq('id', sheetId)
+                    .single();
+                
+                if (!sheet) throw new Error('Lastra non trovata');
+                
                 // Crea nuovo sfrido
                 const newScrap = {
                     ...sheet,
-                    id: DB.references.generateId(),
+                    id: await DB.references.generateId(sheet.material),
                     type: 'sfrido',
                     parent_id: sheetId,
                     shape: scrapData.shape,
@@ -558,6 +634,29 @@ const DB = {
                     created_at: new Date().toISOString(),
                     status: 'disponibile'
                 };
+                
+                // Rimuovi campi non necessari
+                delete newScrap.invoice_number;
+                delete newScrap.purchase_date;
+                
+                const { data, error } = await supabase
+                    .from('inventory_items')
+                    .insert([newScrap])
+                    .select();
+                
+                if (error) throw error;
+                
+                // Aggiorna quantità lastra originale
+                await DB.references.update(sheetId, {
+                    quantity: sheet.quantity - 1
+                });
+                
+                return { success: true, data: data[0] };
+            } catch (error) {
+                console.error('Errore creazione sfrido:', error);
+                return { success: false, error: error.message };
+            }
+        },
                 
                 // Rimuovi campi non necessari
                 delete newScrap.invoice_number;

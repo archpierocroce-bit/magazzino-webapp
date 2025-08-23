@@ -1109,4 +1109,66 @@ tbody tr:hover {
 }
 
 
+/* Bottoni piccoli nelle tabelle */
+.btn-sm {
+    padding: 4px 8px;
+    font-size: 12px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    background: var(--primary);
+    color: var(--white);
+    margin: 0 2px;
+    transition: background 0.3s;
+}
+
+
+.btn-sm:hover {
+    background: var(--primary-dark);
+}
+
+
+/* Campo abbreviazione */
+input[type="text"]#configAbbreviation {
+    width: 100px;
+    font-family: monospace;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+
+/* Modal form miglioramenti */
+.modal-content .form-group {
+    margin-bottom: 15px;
+}
+
+
+.modal-content .form-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: 500;
+    color: var(--dark);
+}
+
+
+.modal-content .form-group input[readonly] {
+    background: #f3f4f6;
+    cursor: not-allowed;
+}
+
+
+/* Miglioramento form impostazioni */
+.settings-panel .form-group {
+    margin-bottom: 15px;
+}
+
+
+.settings-panel .form-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+
 /* === FINE STYLES.CSS === */
