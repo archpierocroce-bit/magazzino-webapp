@@ -424,9 +424,38 @@
     <div id="toastContainer" class="toast-container"></div>
 
 
-    <!-- Collegamenti JavaScript -->
+    <!-- Collegamenti JavaScript - ORDINE IMPORTANTE! -->
+    <!-- 1. Prima Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- 2. Poi database.js -->
     <script src="database.js"></script>
+    
+    <!-- 3. Infine interface.js -->
     <script src="interface.js"></script>
+    
+    <!-- Script di debug per tablet -->
+    <script>
+        // Mostra errori visivamente per debug su tablet
+        window.addEventListener('error', function(e) {
+            const errorDiv = document.getElementById('loginError');
+            if (errorDiv) {
+                errorDiv.innerHTML = 'Errore: ' + e.message + '<br>File: ' + e.filename;
+                errorDiv.style.color = 'red';
+            }
+        });
+        
+        // Verifica caricamento
+        window.addEventListener('load', function() {
+            const errorDiv = document.getElementById('loginError');
+            if (typeof supabase === 'undefined') {
+                errorDiv.textContent = 'Errore: Supabase non caricato. Ricarica la pagina.';
+            } else if (typeof DB === 'undefined') {
+                errorDiv.textContent = 'Errore: Database non inizializzato. Verifica database.js';
+            } else {
+                console.log('Sistema pronto');
+            }
+        });
+    </script>
 </body>
 </html>

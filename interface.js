@@ -12,38 +12,57 @@ let sectors = [];
 
 // === INIZIALIZZAZIONE APP ===
 document.addEventListener('DOMContentLoaded', async () => {
-    console.log('App inizializzata, verifico connessione...');
+    console.log('DOM caricato, inizio inizializzazione...');
     
-    // Verifica che Supabase sia caricato
-    if (typeof supabase === 'undefined') {
-        console.error('Supabase non caricato! Verifica connessione internet.');
-        document.getElementById('loginError').textContent = 'Errore: Database non disponibile';
-        return;
+    // Mostra stato nel login
+    const errorDiv = document.getElementById('loginError');
+    if (errorDiv) {
+        errorDiv.textContent = 'Inizializzazione...';
+        errorDiv.style.color = 'blue';
     }
     
-    // Verifica che DB sia definito
-    if (typeof DB === 'undefined') {
-        console.error('Database.js non caricato correttamente!');
-        document.getElementById('loginError').textContent = 'Errore: Sistema non inizializzato';
-        return;
-    }
-    
-    // Verifica se utente già loggato
+    // Aspetta un attimo per essere sicuri che tutto sia caricato
+    setTimeout(() => {
+        // Verifica DB
+        if (typeof DB === 'undefined') {
+            if (errorDiv) {
+                errorDiv.textContent = 'Database non caricato. Ricarica la pagina.';
+                errorDiv.style.color = 'red';
+            }
+            return;
+        }
+        
+        // DB esiste, procedi
+        if (errorDiv) {
+            errorDiv.textContent = 'Sistema pronto. Effettua il login.';
+            errorDiv.style.color = 'green';
+        }
+        
+        // Setup form login
+        setupLoginForm();
+        
+        // Verifica sessione esistente
+        checkExistingSession();
+    }, 500);
+});
+
+
+// Verifica sessione esistente
+async function checkExistingSession() {
     try {
-        const session = await DB.auth.checkSession();
-        if (session) {
-            const user = DB.auth.getCurrentUser();
-            if (user) {
-                await initApp(user);
+        if (typeof DB !== 'undefined' && DB.auth) {
+            const session = await DB.auth.checkSession();
+            if (session) {
+                const user = DB.auth.getCurrentUser();
+                if (user) {
+                    await initApp(user);
+                }
             }
         }
     } catch (error) {
-        console.error('Errore verifica sessione:', error);
+        console.log('Nessuna sessione attiva');
     }
-    
-    // Setup form login
-    setupLoginForm();
-});
+}
 
 
 // === SISTEMA LOGIN ===
@@ -61,16 +80,29 @@ function setupLoginForm() {
         const password = document.getElementById('password').value;
         const errorDiv = document.getElementById('loginError');
         
-        // Pulisci errori precedenti
-        errorDiv.textContent = '';
+        // Mostra stato
+        errorDiv.textContent = 'Accesso in corso...';
+        errorDiv.style.color = 'blue';
         
-        // Tenta login
-        const result = await DB.auth.login(email, password);
-        
-        if (result.success) {
-            await initApp(result.user);
-        } else {
-            errorDiv.textContent = result.error || 'Credenziali non valide';
+        try {
+            // Tenta login
+            const result = await DB.auth.login(email, password);
+            
+            if (result.success) {
+                errorDiv.textContent = 'Accesso riuscito!';
+                errorDiv.style.color = 'green';
+                
+                // Aspetta un attimo poi inizializza app
+                setTimeout(() => {
+                    initApp(result.user);
+                }, 500);
+            } else {
+                errorDiv.textContent = result.error || 'Credenziali non valide';
+                errorDiv.style.color = 'red';
+            }
+        } catch (error) {
+            errorDiv.textContent = 'Errore: ' + error.message;
+            errorDiv.style.color = 'red';
         }
     });
 }
